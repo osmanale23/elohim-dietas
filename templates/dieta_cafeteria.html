@@ -533,6 +533,16 @@ function showToast(msg) {
   t.textContent = msg; t.classList.add('show');
   setTimeout(() => t.classList.remove('show'), 2500);
 }
+
+// Actualización automática: los pedidos nuevos de enfermería aparecen solos.
+// Solo recarga si cafetería lleva 60 s sin tocar nada (para no perder una selección a medias).
+let _ultimaActividad = Date.now();
+['click', 'keydown', 'input', 'touchstart', 'scroll'].forEach(ev =>
+  document.addEventListener(ev, () => { _ultimaActividad = Date.now(); }, { passive: true }));
+setInterval(() => {
+  if (document.hidden) return;
+  if (Date.now() - _ultimaActividad >= 60000) location.reload();
+}, 15000);
 </script>
 </body>
 </html>

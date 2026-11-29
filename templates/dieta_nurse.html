@@ -830,6 +830,12 @@ body { background:var(--bone); font-family:sans-serif; min-height:100vh; }
 <div class="toast" id="toast"></div>
 
 <script>
+// Fecha de HOY en hora de República Dominicana (UTC-4), sin importar la zona del dispositivo.
+// Antes se usaba toISOString() (UTC): después de las 8 pm la fecha salía como "mañana" y el
+// pedido no aparecía en el panel de cafetería de hoy.
+function hoyRD() {
+  return new Date(Date.now() - 4 * 3600 * 1000).toISOString().slice(0, 10);
+}
 // ── NURSE SELECT ──────────────────────────────────────────────
 function onNurseChange(val) {
   const otherInput = document.getElementById('nurseOtherInput');
@@ -916,7 +922,7 @@ let _addMealPid = null;
 function openAddMeal(pid, name, diet, condition) {
   _addMealPid = pid;
   document.getElementById('addMealPatientName').textContent = '👤 ' + name;
-  document.getElementById('addMealDate2').value = new Date().toISOString().slice(0,10);
+  document.getElementById('addMealDate2').value = hoyRD();
   // Pre-fill con la dieta base del paciente
   const dietSel = document.getElementById('addMealDiet');
   if (dietSel) {
@@ -966,7 +972,7 @@ async function saveAddMeal() {
 function openAdd() {
   const nurse = document.getElementById('nurseSelect').value;
   if (!nurse) { showToast('⚠️ Selecciona tu nombre primero'); return; }
-  document.getElementById('addMealDate').value = new Date().toISOString().slice(0,10);
+  document.getElementById('addMealDate').value = hoyRD();
   document.getElementById('addModal').classList.add('active');
 }
 function closeAdd() { document.getElementById('addModal').classList.remove('active'); }
@@ -990,7 +996,7 @@ async function saveAdd() {
       edad: edadNum,
       sexo: document.getElementById('addSexo').value,
       meal_time: document.getElementById('addMealTime').value,
-      meal_date: document.getElementById('addMealDate').value || new Date().toISOString().slice(0,10),
+      meal_date: document.getElementById('addMealDate').value || hoyRD(),
       diet_type: dieta_cero ? 'cero' : document.getElementById('addDiet').value,
       condition: document.getElementById('addCondition').value || 'normal',
       meal_notes: document.getElementById('addNotes').value,
@@ -1073,7 +1079,7 @@ function openEditMeal(orderId, diet, condition, dietaCero, notes, mealDate) {
   document.getElementById('editMealDiet').value = diet || 'corriente';
   document.getElementById('editMealCondition').value = condition || 'normal';
   document.getElementById('editMealNotes').value = notes || '';
-  document.getElementById('editMealDate').value = mealDate || new Date().toISOString().slice(0,10);
+  document.getElementById('editMealDate').value = mealDate || hoyRD();
   document.getElementById('editMealModal').classList.add('active');
 }
 function closeEditMeal() {

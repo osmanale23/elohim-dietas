@@ -323,6 +323,7 @@ body { background:var(--bone); font-family:sans-serif; min-height:100vh; }
           Dieta: {{ tp.diet_type }}
           {% if tp.condition != 'normal' %} · {{ condition_label_full[tp.condition] }}{% endif %}
           {% if tp.notes %}<br>📝 {{ tp.notes }}{% endif %}
+          {% if not tp.active %}<br><span style="display:inline-block;margin-top:6px;padding:4px 8px;border-radius:8px;background:#FEF3C7;color:#92400E;font-weight:700;">⚠️ Marcada como ALTA en {{ tp.floor|upper }} ({{ tp.updated_at|fmt_datetime }}). Recíbela solo si fue un traslado a este piso.</span>{% endif %}
         </div>
         <button class="transfer-btn" onclick="openTransfer({{ tp.id }}, '{{ tp.name }}')">
           ➡️ Recibir en {{ floor_label }}
@@ -1155,7 +1156,7 @@ setInterval(refreshStatus, 30000);
 
 // ── DISCHARGE ─────────────────────────────────────────────────
 async function discharge(id, name) {
-  if (!confirm(`¿Dar de alta a ${name}? Se retirará de la lista activa.`)) return;
+  if (!confirm(`¿Dar de ALTA DEL HOSPITAL a ${name}? Se retirará de la lista activa.\n\nSi solo pasa a OTRO PISO, NO uses Alta: cancela y deja que el piso que la recibe la tome desde «Pacientes disponibles».`)) return;
   const r = await fetch(`/api/patient/${id}/discharge`, {method:'POST'});
   if ((await r.json()).ok) {
     showToast(`${name} dado de alta`);

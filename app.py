@@ -507,6 +507,13 @@ TRANSFER_DEST_FLOORS = ('piso5', 'piso6', 'piso9')
 # Unidades que sirven de ORIGEN para transferencias (emergencia/uci/ucin/piso9)
 TRANSFER_SOURCE_FLOORS = ('emergencia', 'uci', 'ucin', 'piso9')
 
+HORAS_ALTA_RECIENTE = 48
+
+def _corte_alta_reciente():
+    """Hora límite (ISO, hora RD): las altas de UCI/emergencia posteriores a esta hora todavía se pueden
+    recibir como traslado (alguien pudo marcar 'Alta' cuando en realidad el paciente pasó a otro piso)."""
+    return (datetime.now(DR_TZ) - timedelta(hours=HORAS_ALTA_RECIENTE)).replace(tzinfo=None).isoformat(timespec='seconds')
+
 def nurse_required():
     role = session.get('dieta_role')
     if role not in NURSE_ROLES:
@@ -552,8 +559,10 @@ def dieta_nurse():
     if role in TRANSFER_DEST_FLOORS:
         placeholders = ','.join(['%s'] * len(TRANSFER_SOURCE_FLOORS))
         cur.execute(
-            f"SELECT * FROM patients WHERE floor IN ({placeholders}) AND floor != %s AND active=1 ORDER BY floor, created_at DESC",
-            (*TRANSFER_SOURCE_FLOORS, role)
+            f"""SELECT * FROM patients WHERE floor IN ({placeholders}) AND floor != %s
+                AND (active=1 OR (active=0 AND updated_at >= %s))
+                ORDER BY active DESC, floor, created_at DESC""",
+            (*TRANSFER_SOURCE_FLOORS, role, _corte_alta_reciente())
         )
         transferable = cur.fetchall()
     cur.close()
@@ -814,8 +823,10 @@ def transferable_patients():
     cur = conn.cursor(cursor_factory=RealDictCursor)
     placeholders = ','.join(['%s'] * len(TRANSFER_SOURCE_FLOORS))
     cur.execute(
-        f"SELECT * FROM patients WHERE floor IN ({placeholders}) AND floor != %s AND active=1 ORDER BY floor, created_at DESC",
-        (*TRANSFER_SOURCE_FLOORS, role)
+        f"""SELECT * FROM patients WHERE floor IN ({placeholders}) AND floor != %s
+            AND (active=1 OR (active=0 AND updated_at >= %s))
+            ORDER BY active DESC, floor, created_at DESC""",
+        (*TRANSFER_SOURCE_FLOORS, role, _corte_alta_reciente())
     )
     patients = [dict(p) for p in cur.fetchall()]
     cur.close()
@@ -838,15 +849,19 @@ def transfer_patient(pid):
     conn = get_db()
     cur = conn.cursor(cursor_factory=RealDictCursor)
     # Verificar que el paciente está en una unidad transferible
-    cur.execute('SELECT * FROM patients WHERE id=%s AND active=1', (pid,))
+    cur.execute('SELECT * FROM patients WHERE id=%s', (pid,))
     patient = cur.fetchone()
-    if not patient or patient['floor'] not in TRANSFER_SOURCE_FLOORS or patient['floor'] == role:
+    # Se acepta un paciente activo, o uno dado de alta hace poco (alguien pudo marcar «Alta» cuando en
+    # realidad pasó a otro piso). En ese caso se reactiva al recibirlo.
+    recien_alta = bool(patient) and not patient['active'] and (patient['updated_at'] or '') >= _corte_alta_reciente()
+    if (not patient or patient['floor'] not in TRANSFER_SOURCE_FLOORS or patient['floor'] == role
+            or not (patient['active'] or recien_alta)):
         cur.close(); conn.close()
         return jsonify({'error': 'Paciente no transferible'}), 400
     origin_floor = patient['floor']
     cur.execute(
-        'UPDATE patients SET floor=%s, room=%s, updated_at=%s WHERE id=%s',
-        (role, new_room, now_dr_iso(), pid)
+        'UPDATE patients SET floor=%s, room=%s, active=1, updated_at=%s, updated_by=%s WHERE id=%s',
+        (role, new_room, now_dr_iso(), session.get('nurse_name', role), pid)
     )
     conn.commit()
     cur.close()

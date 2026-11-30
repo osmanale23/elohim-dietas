@@ -12,6 +12,10 @@ from datetime import datetime, date, timezone, timedelta
 DR_TZ = timezone(timedelta(hours=-4))
 def now_dr():
     return datetime.now(DR_TZ).strftime('%Y-%m-%d %H:%M:%S')
+def now_dr_iso(timespec='auto'):
+    """Fecha y hora de AHORA en República Dominicana (UTC-4), en formato ISO sin zona.
+    Antes varias acciones guardaban datetime.now() (hora del servidor, UTC) y salían 4 horas adelantadas."""
+    return datetime.now(DR_TZ).replace(tzinfo=None).isoformat(timespec=timespec)
 def today_dr():
     """Fecha de HOY en hora de República Dominicana (UTC-4), no la del servidor (UTC).
     Sin esto, entre 8pm y medianoche hora RD el servidor ya "cree" que es el día
@@ -688,7 +692,7 @@ def update_patient(pid):
     cur = conn.cursor()
     cur.execute(
         'UPDATE patients SET diet_type=%s, condition=%s, notes=%s, updated_at=%s WHERE id=%s',
-        (d['diet_type'], d.get('condition', 'normal'), d.get('notes', ''), datetime.now().isoformat(), pid)
+        (d['diet_type'], d.get('condition', 'normal'), d.get('notes', ''), now_dr_iso(), pid)
     )
     conn.commit()
     cur.close()
@@ -773,7 +777,7 @@ def discharge_patient(pid):
     cur = conn.cursor()
     nurse = session.get('nurse_name', session.get('dieta_role', ''))
     cur.execute('UPDATE patients SET active=0, updated_at=%s, updated_by=%s WHERE id=%s',
-                (datetime.now().isoformat(timespec='seconds'), nurse, pid))
+                (now_dr_iso('seconds'), nurse, pid))
     conn.commit()
     cur.close()
     conn.close()
@@ -785,7 +789,7 @@ def delete_meal_order(order_id):
     redir = nurse_required()
     if redir: return jsonify({'error': 'unauthorized'}), 403
     nurse = session.get('nurse_name', session.get('dieta_role', ''))
-    now_str = datetime.now().isoformat(timespec='seconds')
+    now_str = now_dr_iso('seconds')
     conn = get_db()
     cur = conn.cursor()
     cur.execute(
@@ -842,7 +846,7 @@ def transfer_patient(pid):
     origin_floor = patient['floor']
     cur.execute(
         'UPDATE patients SET floor=%s, room=%s, updated_at=%s WHERE id=%s',
-        (role, new_room, datetime.now().isoformat(), pid)
+        (role, new_room, now_dr_iso(), pid)
     )
     conn.commit()
     cur.close()
@@ -941,7 +945,7 @@ def update_delivery_status():
     d = request.json
     status = d['status']  # recibido, en_proceso, en_camino, entregado
     confirmed = 1 if status == 'entregado' else 0
-    now = datetime.now().isoformat()
+    now = now_dr_iso()
     conn = get_db()
     cur = conn.cursor(cursor_factory=RealDictCursor)
     cur.execute(
@@ -966,7 +970,7 @@ def edit_meal_order(order_id):
     if nurse_required(): return jsonify({'error': 'unauthorized'}), 403
     d = request.json
     nurse = session.get('nurse_name') or session.get('dieta_role', 'enfermería')
-    now_str = datetime.now().isoformat(timespec='seconds')
+    now_str = now_dr_iso('seconds')
     dieta_cero = bool(d.get('dieta_cero'))
     diet_type = 'cero' if dieta_cero else d.get('diet_type', 'corriente')
     conn = get_db()
@@ -991,7 +995,7 @@ def save_order():
     if session.get('dieta_role') != 'cafeteria':
         return jsonify({'error': 'unauthorized'}), 403
     d = request.json
-    now = datetime.now().isoformat()
+    now = now_dr_iso()
     conn = get_db()
     cur = conn.cursor(cursor_factory=RealDictCursor)
     cur.execute(
@@ -1166,7 +1170,7 @@ def gerencia_reporte():
                            daily_meal_counts=daily_meal_counts,
                            sorted_days=sorted_days,
                            month_meal_totals=month_meal_totals,
-                           now=datetime.now().strftime('%Y-%m-%d %H:%M'),
+                           now=datetime.now(DR_TZ).strftime('%Y-%m-%d %H:%M'),
                            floor_label=FLOOR_LABEL,
                            condition_label=CONDITION_LABEL,
                            MEAL_TIMES=MEAL_TIMES)

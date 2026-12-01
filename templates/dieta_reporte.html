@@ -164,6 +164,56 @@
     {% endif %}
   </div>
 
+  <!-- CONCILIACIÓN POR PISO -->
+  <div class="section">
+    <div class="section-title">🧾 Conciliación de comidas por piso</div>
+    {% if concil.dias %}
+    <p style="font-size:12px;color:#666;margin:0 0 8px;">Cuenta cada paciente una sola vez por día y comida (sin pedidos repetidos). Compárala con el control diario de Lisbeth. D = desayunos, A = almuerzos, C = cenas.</p>
+    <div style="overflow-x:auto;">
+    <table>
+      <thead>
+        <tr>
+          <th rowspan="2">Fecha</th>
+          {% for u in concil.unidades %}<th colspan="3" style="text-align:center;">{{ floor_label.get(u, u) }}</th>{% endfor %}
+        </tr>
+        <tr>
+          {% for u in concil.unidades %}<th>D</th><th>A</th><th>C</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in concil.dias %}
+        <tr>
+          <td><strong>{{ d }}</strong></td>
+          {% for u in concil.unidades %}{% set c = concil.por_dia[d].get(u, {}) %}
+          <td>{{ c.get('desayuno', 0) }}</td><td>{{ c.get('almuerzo', 0) }}</td><td>{{ c.get('cena', 0) }}</td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+        <tr style="background:#EEF6F0;">
+          <td><strong>SUBTOTAL</strong></td>
+          {% for u in concil.unidades %}{% set c = concil.tot_u[u] %}
+          <td><strong>{{ c.desayuno }}</strong></td><td><strong>{{ c.almuerzo }}</strong></td><td><strong>{{ c.cena }}</strong></td>
+          {% endfor %}
+        </tr>
+      </tbody>
+    </table>
+    </div>
+    <table style="margin-top:14px;max-width:640px;">
+      <thead><tr><th></th><th>Cantidad</th><th>Precio RD$</th><th>Subtotal RD$</th><th>ITBIS 18% RD$</th><th>Total RD$</th></tr></thead>
+      <tbody>
+        {% for m, nom in [('desayuno','🌅 Desayunos'),('almuerzo','☀️ Almuerzos'),('cena','🌙 Cenas')] %}
+        {% set x = concil.dinero[m] %}
+        <tr><td>{{ nom }}</td><td>{{ x.cant }}</td><td>{{ '{:,.0f}'.format(x.precio) }}</td><td>{{ '{:,.2f}'.format(x.sub) }}</td><td>{{ '{:,.2f}'.format(x.itbis) }}</td><td>{{ '{:,.2f}'.format(x.total) }}</td></tr>
+        {% endfor %}
+        {% set t = concil.dinero.todo %}
+        <tr style="background:#EEF6F0;"><td><strong>TOTAL</strong></td><td><strong>{{ t.cant }}</strong></td><td></td><td><strong>{{ '{:,.2f}'.format(t.sub) }}</strong></td><td><strong>{{ '{:,.2f}'.format(t.itbis) }}</strong></td><td><strong>{{ '{:,.2f}'.format(t.total) }}</strong></td></tr>
+      </tbody>
+    </table>
+    {% else %}
+    <p style="text-align:center;color:#888;padding:32px;">No hay comidas en este período.</p>
+    {% endif %}
+  </div>
+
   <!-- PEDIDOS -->
   <div class="section">
     <div class="section-title">📝 Pedidos / Reportes del Período</div>

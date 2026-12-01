@@ -4,7 +4,9 @@ Gestión de alimentación para pacientes internados (Piso 5, Piso 6, UCI)
 """
 
 import os
+import re
 import json
+import unicodedata
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from datetime import datetime, date, timezone, timedelta
@@ -648,6 +650,32 @@ def floor_status():
     return jsonify(result)
 
 
+_NOMBRE_RUIDO = {'de', 'del', 'la', 'las', 'los', 'el', 'y'}
+
+
+def _tokens_nombre(s):
+    s = unicodedata.normalize('NFD', (s or '').lower())
+    s = ''.join(ch for ch in s if unicodedata.category(ch) != 'Mn')
+    s = re.sub(r'[^a-z0-9 ]+', ' ', s)
+    return {t for t in s.split() if t and t not in _NOMBRE_RUIDO}
+
+
+def _paciente_duplicado(cur, name, floor, room):
+    """Devuelve el paciente ACTIVO que parece ser el mismo (misma habitación en el piso, o
+    nombre con 2+ palabras en común, o idéntico), o None. Evita el doble registro del mismo paciente."""
+    nuevo = _tokens_nombre(name)
+    room_n = re.sub(r'\s+', '', (room or '').lower())
+    cur.execute('SELECT id, name, floor, room FROM patients WHERE active=1')
+    for p in cur.fetchall():
+        if p['floor'] == floor and room_n and re.sub(r'\s+', '', (p['room'] or '').lower()) == room_n:
+            return {**p, 'motivo': 'habitacion'}
+        otro = _tokens_nombre(p['name'])
+        comunes = nuevo & otro
+        if nuevo and otro and (len(comunes) >= 2 or (len(nuevo) == 1 and nuevo == otro)):
+            return {**p, 'motivo': 'nombre'}
+    return None
+
+
 @app.route('/api/patient/add', methods=['POST'])
 def add_patient():
     if nurse_required(): return jsonify({'error': 'unauthorized'}), 403
@@ -666,6 +694,17 @@ def add_patient():
     d['edad'] = edad
     conn = get_db()
     cur = conn.cursor(cursor_factory=RealDictCursor)
+    # Anti-duplicados: mismo paciente anotado dos veces (nombre escrito distinto) inflaba los pedidos.
+    if not d.get('confirmar_distinto'):
+        dup = _paciente_duplicado(cur, d['name'], role, d['room'])
+        if dup:
+            cur.close(); conn.close()
+            donde = f"{FLOOR_LABEL.get(dup['floor'], dup['floor'])}, hab/cama {dup['room']}"
+            if dup['motivo'] == 'habitacion':
+                msg = f"Ya hay un paciente activo en esa habitación: {dup['name']} ({donde})."
+            else:
+                msg = f"Ya existe un paciente activo con nombre parecido: {dup['name']} ({donde})."
+            return jsonify({'ok': False, 'duplicado': True, 'error': msg, 'existente': {'id': dup['id'], 'name': dup['name'], 'floor': dup['floor']}}), 409
     nurse_name = session.get('nurse_name', role)
     now_str = now_dr()
     cur.execute(
@@ -1127,6 +1166,40 @@ def dieta_gerencia():
                            floor_label=FLOOR_LABEL)
 
 
+# ─── CONCILIACIÓN DE COMIDAS (formato "Control diario de servicios de comida") ─
+PRECIOS_COMIDA = {'desayuno': 450, 'almuerzo': 640, 'cena': 370}   # RD$ sin ITBIS
+ITBIS_COMIDA = 0.18
+UNIDADES_CONCIL = ['piso5', 'piso6', 'piso9', 'uci', 'emergencia', 'ucin']
+
+
+def _conciliacion_comidas(inicio, fin):
+    """Comidas por unidad y por día de la comida (meal_date), contando una sola vez cada
+    paciente+día+tiempo (aunque haya pedidos repetidos), con subtotal, ITBIS y total en RD$."""
+    conn = get_db()
+    cur = conn.cursor(cursor_factory=RealDictCursor)
+    cur.execute(
+        '''SELECT DISTINCT mo.patient_id, mo.meal_date, mo.meal_time, p.floor
+           FROM meal_orders mo JOIN patients p ON mo.patient_id = p.id
+           WHERE mo.deleted_at IS NULL AND mo.meal_date BETWEEN %s AND %s
+             AND mo.meal_time IN ('desayuno','almuerzo','cena')''',
+        (inicio, fin))
+    rows = cur.fetchall()
+    cur.close(); conn.close()
+    por_dia, tot_u = {}, {}
+    for r in rows:
+        u = r['floor']
+        por_dia.setdefault(r['meal_date'], {}).setdefault(u, {'desayuno': 0, 'almuerzo': 0, 'cena': 0})[r['meal_time']] += 1
+        tot_u.setdefault(u, {'desayuno': 0, 'almuerzo': 0, 'cena': 0})[r['meal_time']] += 1
+    unidades = [u for u in UNIDADES_CONCIL if u in tot_u] + sorted(u for u in tot_u if u not in UNIDADES_CONCIL)
+    tot = {m: sum(tot_u[u][m] for u in unidades) for m in PRECIOS_COMIDA}
+    dinero = {}
+    for m, precio in PRECIOS_COMIDA.items():
+        sub = tot[m] * precio
+        dinero[m] = {'precio': precio, 'cant': tot[m], 'sub': sub, 'itbis': round(sub * ITBIS_COMIDA, 2), 'total': round(sub * (1 + ITBIS_COMIDA), 2)}
+    dinero['todo'] = {k: round(sum(dinero[m][k] for m in PRECIOS_COMIDA), 2) for k in ('cant', 'sub', 'itbis', 'total')}
+    return {'unidades': unidades, 'dias': sorted(por_dia), 'por_dia': por_dia, 'tot_u': tot_u, 'tot': tot, 'dinero': dinero}
+
+
 # ─── REPORTE GERENCIA ─────────────────────────────────────────────────────────
 @app.route('/gerencia/reporte')
 def gerencia_reporte():
@@ -1174,7 +1247,9 @@ def gerencia_reporte():
     for d in sorted_days:
         for mt in ('desayuno', 'almuerzo', 'cena'):
             month_meal_totals[mt] += daily_meal_counts[d][mt]
+    concil = _conciliacion_comidas(inicio, fin)
     return render_template('dieta_reporte.html',
+                           concil=concil,
                            patients=patients,
                            orders=orders,
                            inicio=inicio,

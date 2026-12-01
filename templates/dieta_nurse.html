@@ -977,7 +977,7 @@ function openAdd() {
   document.getElementById('addModal').classList.add('active');
 }
 function closeAdd() { document.getElementById('addModal').classList.remove('active'); }
-async function saveAdd() {
+async function saveAdd(confirmarDistinto) {
   const name = document.getElementById('addName').value.trim();
   const room = document.getElementById('addRoom').value.trim();
   if (!name || !room) { showToast('Completa nombre y habitación/cama'); return; }
@@ -1003,9 +1003,17 @@ async function saveAdd() {
       meal_notes: document.getElementById('addNotes').value,
       dieta_cero: dieta_cero,
       notes: document.getElementById('addNotes').value,
+      confirmar_distinto: confirmarDistinto === true,
     })
   });
   const res = await r.json().catch(() => ({}));
+  if (res.duplicado) {
+    // Posible paciente repetido: no registrar sin confirmar (evita pedidos duplicados y cobros de más)
+    if (confirm('⚠️ ' + res.error + '\n\nSi es el MISMO paciente, toca Cancelar y usa "Agregar comida" en su tarjeta (o "Recibir traslado" si viene de otro piso).\n\nSi es OTRA persona (por ejemplo, dos camas en la misma habitación), toca Aceptar para registrarla.')) {
+      return saveAdd(true);
+    }
+    return;
+  }
   if (res.ok) { showToast('Paciente registrado ✓'); setTimeout(()=>location.reload(), 1000); }
   else { showToast('⚠️ ' + (res.error || 'No se pudo registrar el paciente')); }
 }

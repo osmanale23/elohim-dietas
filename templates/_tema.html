@@ -26,20 +26,23 @@
   /* encabezado: tarjeta flotante verde bosque */
   .header {
     margin:12px 14px 0; border-radius:28px; padding:20px 26px !important; color:#fff;
-    background:linear-gradient(135deg,#0a2a1e 0%,#0f3a2a 50%,#1d6a48 125%) !important; position:relative; overflow:hidden;
+    background:linear-gradient(135deg,#0b2f22 0%,#0f4430 55%,#1b6b4a 125%) !important; position:relative; overflow:hidden;
     box-shadow:0 22px 44px -22px rgba(15,58,42,.8);
   }
   .header::before { content:""; position:absolute; inset:0; pointer-events:none;
-    background:radial-gradient(420px 220px at 96% 0%, rgba(242,164,58,.34), transparent 65%), radial-gradient(380px 200px at 0% 120%, rgba(184,224,92,.22), transparent 65%); }
+    background:radial-gradient(460px 240px at 96% -10%, rgba(120,225,170,.30), transparent 65%), radial-gradient(380px 200px at 0% 120%, rgba(184,224,92,.16), transparent 65%); }
   .header > * { position:relative; }
   .header-title { font-weight:600 !important; letter-spacing:-.025em; }
   .header-sub, .header-date { opacity:.78 !important; }
   .floor-badge { background:rgba(255,255,255,.14) !important; border:1px solid rgba(255,255,255,.2); border-radius:999px !important; letter-spacing:.04em !important; font-weight:600 !important; }
   .logout-btn { border-radius:999px !important; background:rgba(255,255,255,.13) !important; border:1px solid rgba(255,255,255,.25) !important; font-weight:600; }
-  .nurse-bar { margin:10px 14px 0; border-radius:22px; background:rgba(20,42,30,.9) !important; backdrop-filter:blur(16px); }
-  .nurse-select, .nurse-other-input { border-radius:999px !important; }
-  .nurse-confirm-btn { border-radius:999px !important; background:var(--green-l) !important; }
-  .nurse-active { border-radius:999px; }
+  .nurse-bar { margin:10px 14px 0; border-radius:22px; color:var(--dark) !important; background:var(--glass) !important; border:1px solid var(--glass-b); box-shadow:var(--soft-shadow); backdrop-filter:blur(18px); }
+  .nurse-label { color:var(--mid) !important; opacity:1 !important; font-weight:600; letter-spacing:.04em !important; }
+  .nurse-select, .nurse-other-input { border-radius:999px !important; color:var(--dark) !important; background:#fff !important; border:1px solid var(--border) !important; }
+  .nurse-select option { background:#fff !important; color:var(--dark) !important; }
+  .nurse-other-input::placeholder { color:var(--mid) !important; opacity:.7; }
+  .nurse-confirm-btn { border-radius:999px !important; background:var(--green-l) !important; color:#fff !important; }
+  .nurse-active { border-radius:999px; background:var(--green-xl) !important; color:var(--green) !important; font-weight:600; }
   .nurse-required-msg, .alert-banner { border-radius:18px !important; background:rgba(242,164,58,.14) !important; border:1px solid rgba(242,164,58,.4) !important; color:#6f4a0a !important; }
 
   /* títulos y textos */
@@ -70,7 +73,9 @@
     background:linear-gradient(135deg,#14573e,#1d6a48) !important; color:#fff !important; border:none;
     box-shadow:0 12px 24px -12px rgba(15,58,42,.8);
   }
-  .transfer-btn { background:linear-gradient(135deg,#f2a43a,#d9822a) !important; box-shadow:0 12px 24px -12px rgba(217,130,42,.8); }
+  .transfer-btn { background:linear-gradient(135deg,#14573e,#1d6a48) !important; box-shadow:0 12px 24px -12px rgba(15,58,42,.8); }
+  .transfer-card { background:rgba(255,255,255,.7) !important; border:1px solid rgba(242,164,58,.35) !important; }
+  .transfer-section { border:1px solid rgba(242,164,58,.3) !important; }
   .add-btn:hover, .save-btn:hover, .confirm-btn:hover, .filter-btn:hover, .btn-green:hover, .btn:hover { filter:brightness(1.08); transform:translateY(-1px); }
   .btn-print { border-radius:999px !important; }
   .edit-btn, .move-btn, .discharge-btn, .delete-btn, .cancel-btn, .recv-btn, .status-btn, .tab, .pw-toggle { border-radius:999px !important; }

@@ -18,6 +18,8 @@ def now_dr_iso(timespec='auto'):
     """Fecha y hora de AHORA en República Dominicana (UTC-4), en formato ISO sin zona.
     Antes varias acciones guardaban datetime.now() (hora del servidor, UTC) y salían 4 horas adelantadas."""
     return datetime.now(DR_TZ).replace(tzinfo=None).isoformat(timespec=timespec)
+AUTO_ALTA_TAG = ' (alta automática)'
+
 def today_dr():
     """Fecha de HOY en hora de República Dominicana (UTC-4), no la del servidor (UTC).
     Sin esto, entre 8pm y medianoche hora RD el servidor ya "cree" que es el día
@@ -826,6 +828,14 @@ def discharge_patient(pid):
     nurse = session.get('nurse_name', session.get('dieta_role', ''))
     cur.execute('UPDATE patients SET active=0, updated_at=%s, updated_by=%s WHERE id=%s',
                 (now_dr_iso('seconds'), nurse, pid))
+    # Al dar de alta, se cancelan las comidas de FECHAS FUTURAS que ya estaban pedidas (por ejemplo el
+    # desayuno de mañana pedido anoche). Así no se cuentan ni se facturan comidas que nunca se sirvieron.
+    # Es una baja lógica (se puede restaurar); las comidas de hoy no se tocan.
+    cur.execute(
+        "UPDATE meal_orders SET deleted_at=%s, deleted_by=%s "
+        "WHERE patient_id=%s AND deleted_at IS NULL AND COALESCE(meal_date, order_date) > %s",
+        (now_dr_iso('seconds'), (nurse or '') + AUTO_ALTA_TAG, pid, today_dr().strftime('%Y-%m-%d'))
+    )
     conn.commit()
     cur.close()
     conn.close()
@@ -901,6 +911,12 @@ def transfer_patient(pid):
     cur.execute(
         'UPDATE patients SET floor=%s, room=%s, active=1, updated_at=%s, updated_by=%s WHERE id=%s',
         (role, new_room, now_dr_iso(), session.get('nurse_name', role), pid)
+    )
+    # Si el "Alta" fue en realidad un traslado, se restauran las comidas futuras que el alta canceló sola.
+    cur.execute(
+        "UPDATE meal_orders SET deleted_at=NULL, deleted_by=NULL "
+        "WHERE patient_id=%s AND deleted_by LIKE %s AND COALESCE(meal_date, order_date) >= %s",
+        (pid, '%' + AUTO_ALTA_TAG, today_dr().strftime('%Y-%m-%d'))
     )
     conn.commit()
     cur.close()

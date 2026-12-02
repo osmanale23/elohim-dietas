@@ -1,0 +1,107 @@
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Tema "Nutrición" · solo estilos: no cambia pacientes, datos ni funciones. */
+@media screen {
+  :root {
+    --bone:#f4f3ec; --white:#ffffff;
+    --green:#14573e; --green-l:#2f9e6a; --green-xl:#d6ecdf;
+    --dark:#142a1e; --mid:#4b6354; --border:rgba(28,52,38,.12);
+    --lime:#b8e05c; --citrus:#f2a43a;
+    --glass:rgba(255,255,255,.72); --glass-b:rgba(255,255,255,.96);
+    --soft-shadow:0 1px 1px rgba(28,52,38,.04),0 18px 38px -16px rgba(30,70,45,.26);
+  }
+  html { -webkit-font-smoothing:antialiased; }
+  body, input, select, textarea, button { font-family:"Inter","SF Pro Display",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif !important; }
+  body {
+    font-feature-settings:"tnum","cv11"; letter-spacing:-.003em; color:var(--dark);
+    background:
+      radial-gradient(700px 420px at 100% -5%, rgba(207,232,210,.9), transparent 60%),
+      radial-gradient(600px 400px at -5% 45%, rgba(255,226,194,.7), transparent 60%),
+      radial-gradient(700px 480px at 70% 115%, rgba(232,220,199,.8), transparent 60%),
+      #f4f3ec !important;
+    background-attachment:fixed !important;
+  }
+
+  /* encabezado: tarjeta flotante verde bosque */
+  .header {
+    margin:12px 14px 0; border-radius:28px; padding:20px 26px !important; color:#fff;
+    background:linear-gradient(135deg,#0a2a1e 0%,#0f3a2a 50%,#1d6a48 125%) !important; position:relative; overflow:hidden;
+    box-shadow:0 22px 44px -22px rgba(15,58,42,.8);
+  }
+  .header::before { content:""; position:absolute; inset:0; pointer-events:none;
+    background:radial-gradient(420px 220px at 96% 0%, rgba(242,164,58,.34), transparent 65%), radial-gradient(380px 200px at 0% 120%, rgba(184,224,92,.22), transparent 65%); }
+  .header > * { position:relative; }
+  .header-title { font-weight:600 !important; letter-spacing:-.025em; }
+  .header-sub, .header-date { opacity:.78 !important; }
+  .floor-badge { background:rgba(255,255,255,.14) !important; border:1px solid rgba(255,255,255,.2); border-radius:999px !important; letter-spacing:.04em !important; font-weight:600 !important; }
+  .logout-btn { border-radius:999px !important; background:rgba(255,255,255,.13) !important; border:1px solid rgba(255,255,255,.25) !important; font-weight:600; }
+  .nurse-bar { margin:10px 14px 0; border-radius:22px; background:rgba(20,42,30,.9) !important; backdrop-filter:blur(16px); }
+  .nurse-select, .nurse-other-input { border-radius:999px !important; }
+  .nurse-confirm-btn { border-radius:999px !important; background:var(--green-l) !important; }
+  .nurse-active { border-radius:999px; }
+  .nurse-required-msg, .alert-banner { border-radius:18px !important; background:rgba(242,164,58,.14) !important; border:1px solid rgba(242,164,58,.4) !important; color:#6f4a0a !important; }
+
+  /* títulos y textos */
+  .section-title, .table-title, .modal-title, .transfer-title, .title { font-weight:600 !important; letter-spacing:-.02em; color:var(--dark); }
+  .count-badge { color:var(--mid); }
+
+  /* tarjetas de vidrio */
+  .patient-card, .transfer-section, .stat-box, .kpi, .table-wrap, .stat-card, .section, .floor-section, .card, .patient-row, .empty, .no-patients {
+    background:var(--glass) !important; backdrop-filter:blur(18px) saturate(150%); -webkit-backdrop-filter:blur(18px) saturate(150%);
+    border-radius:24px !important; box-shadow:var(--soft-shadow) !important;
+  }
+  .patient-card { border-left:none !important; border:1px solid var(--glass-b) !important; }
+  .transfer-section { border-left:none !important; border:1px solid rgba(242,164,58,.4) !important; }
+  .patient-card:hover, .kpi:hover, .stat-box:hover { transform:translateY(-2px); }
+  .empty, .no-patients { border:1.5px dashed rgba(28,52,38,.18) !important; }
+  .meal-row { background:rgba(255,255,255,.7) !important; border:1px solid var(--border) !important; border-radius:16px !important; }
+  .transfer-card { border-radius:18px !important; background:rgba(242,164,58,.08) !important; border:1px solid rgba(242,164,58,.4) !important; }
+  .room-tag { background:rgba(47,158,106,.13) !important; color:#1f7a50 !important; border-radius:999px !important; }
+  .badge, .ds-badge, .meal-diet-badge, .pending-chip, .recv-stamp { font-weight:600; }
+
+  /* indicadores */
+  .stat-num, .kpi-num { font-weight:600 !important; letter-spacing:-.04em; font-variant-numeric:tabular-nums; color:var(--dark); }
+  .stat-label, .kpi-label { color:var(--mid) !important; letter-spacing:.02em; }
+
+  /* botones: píldoras */
+  .add-btn, .save-btn, .confirm-btn, .filter-btn, .btn-green, .btn, .transfer-btn {
+    border-radius:999px !important; font-weight:600 !important;
+    background:linear-gradient(135deg,#14573e,#1d6a48) !important; color:#fff !important; border:none;
+    box-shadow:0 12px 24px -12px rgba(15,58,42,.8);
+  }
+  .transfer-btn { background:linear-gradient(135deg,#f2a43a,#d9822a) !important; box-shadow:0 12px 24px -12px rgba(217,130,42,.8); }
+  .add-btn:hover, .save-btn:hover, .confirm-btn:hover, .filter-btn:hover, .btn-green:hover, .btn:hover { filter:brightness(1.08); transform:translateY(-1px); }
+  .btn-print { border-radius:999px !important; }
+  .edit-btn, .move-btn, .discharge-btn, .delete-btn, .cancel-btn, .recv-btn, .status-btn, .tab, .pw-toggle { border-radius:999px !important; }
+  .recv-btn { background:var(--green-l) !important; }
+  .tab { background:rgba(255,255,255,.7); border:1px solid var(--glass-b) !important; font-weight:600; }
+  .tab.active { background:var(--dark) !important; color:#fff !important; border-color:var(--dark) !important; }
+  .status-btn.active { box-shadow:0 8px 16px -10px rgba(15,58,42,.7); }
+
+  /* formularios y ventanas */
+  input, select, textarea, .date-input, .filter-select, .filter-date, .notes-input {
+    border-radius:14px !important; background:rgba(255,255,255,.85) !important; border:1px solid var(--border) !important;
+  }
+  input:focus, select:focus, textarea:focus, .date-input:focus, .filter-select:focus, .notes-input:focus { outline:2px solid rgba(47,158,106,.45) !important; border-color:transparent !important; }
+  .form-group label, label { letter-spacing:.02em !important; text-transform:none !important; font-weight:600 !important; font-size:12.5px !important; color:var(--mid) !important; }
+  .modal-overlay { backdrop-filter:blur(6px); background:rgba(10,28,20,.45) !important; }
+  .modal { border-radius:28px !important; background:rgba(255,255,255,.96) !important; box-shadow:0 30px 80px -20px rgba(10,28,20,.5) !important; }
+  .toast { border-radius:999px !important; background:rgba(20,42,30,.95) !important; }
+  .option-item { border-radius:16px !important; }
+  .option-item.selected { background:var(--green-xl) !important; border-color:var(--green-l) !important; }
+  .dieta-cero-toggle { border-radius:16px !important; }
+
+  /* tablas */
+  table { border-collapse:collapse; }
+  th { font-weight:600 !important; font-size:12px !important; letter-spacing:.02em !important; text-transform:none !important; color:var(--mid) !important; background:transparent !important; border-bottom:1px solid var(--border) !important; }
+  td { border-bottom:1px solid var(--border) !important; font-variant-numeric:tabular-nums; }
+  tr:hover td { background:rgba(47,158,106,.06) !important; }
+  .table-wrap { overflow:hidden; }
+
+  /* acceso */
+  .card .logo { filter:drop-shadow(0 10px 20px rgba(15,58,42,.25)); }
+  .role-tag { border-radius:999px !important; }
+  .footer { color:var(--mid); }
+}
+</style>

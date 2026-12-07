@@ -392,6 +392,7 @@
           <th>Eliminada por</th>
           <th>Fecha y hora</th>
           <th>Estado en cafetería</th>
+          <th></th>
         </tr>
       </thead>
       <tbody>
@@ -405,13 +406,22 @@
           <td style="color:#922B21;font-weight:700;">{{ d['deleted_by'] or '—' }}</td>
           <td>{{ d['deleted_at'][:10] }} {{ d['deleted_at'][11:16] }}</td>
           <td>{% if st != 'pendiente' %}<strong style="color:#B9770E;">⚠️ {{ st|replace('_',' ')|capitalize }}</strong><div style="font-size:11px;color:#7F8C8D;">Cafetería ya la tenía en curso: revisar al conciliar</div>{% else %}<span style="color:#7F8C8D;">Pendiente (no se había preparado)</span>{% endif %}</td>
+          <td><button type="button" onclick="restoreMeal({{ d['id'] }})" style="padding:6px 12px;border-radius:999px;border:1px solid #2f9e6a;background:#EAF6EF;color:#14573e;font-weight:600;cursor:pointer">↩️ Restaurar</button></td>
         </tr>
         {% else %}
-        <tr class="empty-row"><td colspan="7">No hay comidas eliminadas en este día.</td></tr>
+        <tr class="empty-row"><td colspan="8">No hay comidas eliminadas en este día.</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
 </div>
+<script>
+async function restoreMeal(id){
+  if(!confirm('¿Restaurar esta comida? Vuelve a quedar activa.')) return;
+  const r=await fetch('/api/meal/'+id+'/restore',{method:'POST'});
+  const d=await r.json();
+  if(d.ok){ location.reload(); } else { alert(d.error||'No se pudo restaurar'); }
+}
+</script>
 </body>
 </html>

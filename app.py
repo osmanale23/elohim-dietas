@@ -854,6 +854,35 @@ def discharge_patient(pid):
     return jsonify({'ok': True})
 
 
+@app.route('/api/meal/<int:order_id>/restore', methods=['POST'])
+def restore_meal_order(order_id):
+    """Restaura una comida eliminada sin querer (baja lógica). SOLO gerencia."""
+    rol = session.get('dieta_role')
+    if rol != 'gerencia':
+        return jsonify({'error': 'unauthorized'}), 403
+    quien = session.get('nurse_name', rol)
+    conn = get_db()
+    cur = conn.cursor(cursor_factory=RealDictCursor)
+    cur.execute('SELECT * FROM meal_orders WHERE id=%s', (order_id,))
+    o = cur.fetchone()
+    if not o or not o['deleted_at']:
+        cur.close(); conn.close()
+        return jsonify({'error': 'Esa comida no está eliminada'}), 400
+    cur.execute(
+        """SELECT 1 FROM meal_orders WHERE patient_id=%s AND meal_time=%s AND deleted_at IS NULL
+           AND COALESCE(meal_date, order_date)=COALESCE(%s, %s)""",
+        (o['patient_id'], o['meal_time'], o['meal_date'], o['order_date'])
+    )
+    if cur.fetchone():
+        cur.close(); conn.close()
+        return jsonify({'error': 'Ya hay otra comida activa para ese horario'}), 400
+    cur.execute('UPDATE meal_orders SET deleted_at=NULL, deleted_by=NULL WHERE id=%s', (order_id,))
+    conn.commit()
+    cur.close(); conn.close()
+    print(f'[Dietas] Comida {order_id} restaurada por {quien}')
+    return jsonify({'ok': True})
+
+
 @app.route('/api/meal/<int:order_id>/delete', methods=['DELETE'])
 def delete_meal_order(order_id):
     redir = nurse_required()

@@ -203,6 +203,27 @@ body { background:var(--bone); font-family:sans-serif; min-height:100vh; }
   cursor:pointer; width:100%; transition:background 0.2s;
 }
 .transfer-btn:hover { background:#D35400; }
+/* CALENDARIO POR DÍA */
+.daybar { display:flex; align-items:center; gap:8px; background:var(--glass,#fff); border:1px solid var(--border); border-radius:18px; padding:10px 12px; margin:0 0 8px; position:sticky; top:0; z-index:20; backdrop-filter:blur(10px); }
+.day-strip { display:flex; gap:6px; flex:1; overflow-x:auto; scrollbar-width:none; }
+.day-strip::-webkit-scrollbar { display:none; }
+.day-chip { flex:1 0 54px; min-width:54px; text-align:center; padding:7px 4px; border-radius:14px; border:1.5px solid var(--border); background:white; cursor:pointer; font-family:inherit; line-height:1.2; }
+.day-chip small { display:block; font-size:10.5px; text-transform:uppercase; letter-spacing:.5px; color:var(--mid); font-weight:600; }
+.day-chip b { display:block; font-size:17px; color:var(--dark); }
+.day-chip i { display:block; height:5px; width:5px; border-radius:50%; margin:2px auto 0; background:transparent; }
+.day-chip.has i { background:var(--green-l,#2f9e6a); }
+.day-chip.today { border-color:var(--green-l,#2f9e6a); }
+.day-chip.sel { background:var(--dark); border-color:var(--dark); }
+.day-chip.sel small, .day-chip.sel b { color:white; }
+.day-nav { width:38px; height:38px; flex:0 0 38px; border-radius:50%; border:1px solid var(--border); background:white; font-size:20px; cursor:pointer; color:var(--dark); }
+.day-pick { display:flex; align-items:center; gap:4px; padding:4px 10px; border:1px solid var(--border); border-radius:999px; background:white; font-size:14px; cursor:pointer; }
+.day-pick input { border:none !important; background:transparent !important; padding:0 !important; width:118px; font-size:13px; color:var(--dark); }
+.day-today { padding:9px 16px; border-radius:999px; border:none; background:var(--green,#14573e); color:white; font-weight:600; cursor:pointer; font-family:inherit; }
+.day-title { font-size:15px; font-weight:700; color:var(--dark); margin:0 0 12px 4px; }
+.day-title span { font-weight:500; color:var(--mid); }
+.day-block > div:first-child { display:none; }
+.no-day { padding:14px; text-align:center; font-size:13px; color:var(--mid); border:1.5px dashed var(--border); border-radius:12px; }
+@media (max-width:640px){ .day-pick input{width:96px} .day-chip{flex-basis:46px;min-width:46px} }
 /* TRASPASOS */
 .incoming-section { background:rgba(47,158,106,.08); border:1.5px solid var(--green-l,#2f9e6a); border-radius:18px; padding:18px; margin-bottom:16px; }
 .pending-chip { display:inline-block; padding:5px 10px; border-radius:999px; background:#FEF3C7; color:#92400E; font-weight:700; font-size:12px; }
@@ -376,7 +397,7 @@ body { background:var(--bone); font-family:sans-serif; min-height:100vh; }
     {% endif %}
   {% endfor %}
   {% if alert_patients %}
-  <div class="alert-banner">
+  <div class="alert-banner today-only">
     ⚠️ <strong>Sin comida registrada hoy:</strong> {{ alert_patients|join(', ') }}
   </div>
   {% endif %}
@@ -388,6 +409,16 @@ body { background:var(--bone); font-family:sans-serif; min-height:100vh; }
     </div>
     <button class="add-btn" onclick="openAdd()" {% if not active_nurse %}style="opacity:0.4;cursor:not-allowed;" title="Selecciona tu nombre primero"{% endif %}>+ Registrar Paciente</button>
   </div>
+
+  <!-- BARRA DE DÍAS (calendario) -->
+  <div class="daybar" id="daybar">
+    <button type="button" class="day-nav" id="dayPrev" aria-label="Día anterior">‹</button>
+    <div class="day-strip" id="dayStrip"></div>
+    <button type="button" class="day-nav" id="dayNext" aria-label="Día siguiente">›</button>
+    <label class="day-pick" title="Elegir otra fecha">📅 <input type="date" id="dayPicker"></label>
+    <button type="button" class="day-today" id="dayToday">Hoy</button>
+  </div>
+  <div class="day-title" id="dayTitle"></div>
 
   {% if patients %}
   <div class="patient-grid">
@@ -407,7 +438,7 @@ body { background:var(--bone); font-family:sans-serif; min-height:100vh; }
         {% endif %}
       {% endfor %}
       {% if pending %}
-      <div class="pending-meals">
+      <div class="pending-meals today-only">
         {% for pm in pending %}
         <span class="pending-chip">{{ pm }} pendiente</span>
         {% endfor %}
@@ -433,6 +464,7 @@ body { background:var(--bone); font-family:sans-serif; min-height:100vh; }
         {% if p_orders %}
           {% for meal_date_key in p_orders.keys()|sort(reverse=true) %}
             {% set date_meals = p_orders[meal_date_key] %}
+            <div class="day-block" data-date="{{ meal_date_key }}">
             {# Cabecera de fecha #}
             {% if meal_date_key == today %}
             <div style="font-size:11px;font-weight:700;color:var(--green);text-transform:uppercase;letter-spacing:1px;padding:6px 0 4px 0;border-bottom:1.5px solid var(--green-l);margin-bottom:6px;">
@@ -567,8 +599,10 @@ body { background:var(--bone); font-family:sans-serif; min-height:100vh; }
               </div>
               {% endif %}
             {% endfor %}
+            </div>
           {% endfor %}
         {% endif %}
+        <div class="no-day" style="display:none">Sin comidas registradas este día.</div>
       </div>
 
       {% if p.transfer_to %}
@@ -987,7 +1021,7 @@ let _addMealPid = null;
 function openAddMeal(pid, name, diet, condition) {
   _addMealPid = pid;
   document.getElementById('addMealPatientName').textContent = '👤 ' + name;
-  document.getElementById('addMealDate2').value = hoyRD();
+  document.getElementById('addMealDate2').value = (window._selDay && window._selDay >= hoyRD()) ? window._selDay : hoyRD();
   // Pre-fill con la dieta base del paciente
   const dietSel = document.getElementById('addMealDiet');
   if (dietSel) {
@@ -1225,6 +1259,50 @@ async function refreshStatus() {
   } catch(e) {}
 }
 setInterval(refreshStatus, 30000);
+
+// ── CALENDARIO POR DÍA ─────────────────────────────────────────
+(function(){
+  const TODAY = "{{ today }}";
+  const DIAS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  const DIAS3 = ['dom','lun','mar','mié','jue','vie','sáb'];
+  const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const pd = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+  const fs = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const addDays = (s,n) => { const d = pd(s); d.setDate(d.getDate()+n); return fs(d); };
+  const hasDates = new Set([...document.querySelectorAll('.day-block')].map(e => e.dataset.date));
+  let sel = TODAY;
+  try { const st = JSON.parse(sessionStorage.getItem('dayView')||'null'); if (st && st.on === TODAY && /^\d{4}-\d{2}-\d{2}$/.test(st.date)) sel = st.date; } catch(e){}
+  window._selDay = sel;
+  function titulo(s){
+    const d = pd(s), diff = Math.round((d - pd(TODAY))/86400000);
+    const pre = diff===0 ? 'Hoy' : diff===1 ? 'Mañana' : diff===-1 ? 'Ayer' : diff>1 ? 'Pedidos adelantados' : 'Historial';
+    return `<span>${pre} ·</span> ${DIAS[d.getDay()]} ${d.getDate()} de ${MESES[d.getMonth()]} de ${d.getFullYear()}`;
+  }
+  function render(){
+    window._selDay = sel;
+    try { sessionStorage.setItem('dayView', JSON.stringify({date: sel, on: TODAY})); } catch(e){}
+    document.querySelectorAll('.day-block').forEach(b => { b.style.display = (b.dataset.date === sel) ? '' : 'none'; });
+    document.querySelectorAll('.meals-section').forEach(ms => {
+      const hay = [...ms.querySelectorAll('.day-block')].some(b => b.dataset.date === sel);
+      const nd = ms.querySelector('.no-day'); if (nd) nd.style.display = hay ? 'none' : '';
+    });
+    document.querySelectorAll('.today-only').forEach(e => { e.style.display = (sel === TODAY) ? '' : 'none'; });
+    const strip = document.getElementById('dayStrip'); let h = '';
+    for (let i=-3;i<=3;i++){
+      const s = addDays(sel,i), d = pd(s);
+      h += `<button type="button" class="day-chip${s===sel?' sel':''}${s===TODAY?' today':''}${hasDates.has(s)?' has':''}" data-d="${s}"><small>${s===TODAY?'hoy':DIAS3[d.getDay()]}</small><b>${d.getDate()}</b><i></i></button>`;
+    }
+    strip.innerHTML = h;
+    strip.querySelectorAll('.day-chip').forEach(c => c.onclick = () => { sel = c.dataset.d; render(); });
+    document.getElementById('dayTitle').innerHTML = titulo(sel);
+    document.getElementById('dayPicker').value = sel;
+  }
+  document.getElementById('dayPrev').onclick = () => { sel = addDays(sel,-1); render(); };
+  document.getElementById('dayNext').onclick = () => { sel = addDays(sel,1); render(); };
+  document.getElementById('dayToday').onclick = () => { sel = TODAY; render(); };
+  document.getElementById('dayPicker').onchange = e => { if (e.target.value) { sel = e.target.value; render(); } };
+  render();
+})();
 
 // ── ALTA / TRASPASO ───────────────────────────────────────────
 let _altaPid = null, _altaName = '';

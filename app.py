@@ -425,6 +425,9 @@ def init_db():
         "ALTER TABLE patients ADD COLUMN IF NOT EXISTS registered_by TEXT",
         "ALTER TABLE patients ADD COLUMN IF NOT EXISTS updated_at TEXT",
         "ALTER TABLE patients ADD COLUMN IF NOT EXISTS updated_by TEXT",
+        "ALTER TABLE patients ADD COLUMN IF NOT EXISTS transfer_to TEXT",
+        "ALTER TABLE patients ADD COLUMN IF NOT EXISTS transfer_at TEXT",
+        "ALTER TABLE patients ADD COLUMN IF NOT EXISTS transfer_by TEXT",
     ]:
         cur.execute(stmt)
     cur.execute('''
@@ -564,11 +567,18 @@ def dieta_nurse():
         placeholders = ','.join(['%s'] * len(TRANSFER_SOURCE_FLOORS))
         cur.execute(
             f"""SELECT * FROM patients WHERE floor IN ({placeholders}) AND floor != %s
+                AND transfer_to IS NULL
                 AND (active=1 OR (active=0 AND updated_at >= %s))
                 ORDER BY active DESC, floor, created_at DESC""",
             (*TRANSFER_SOURCE_FLOORS, role, _corte_alta_reciente())
         )
         transferable = cur.fetchall()
+    # Traspasos dirigidos a ESTE piso: la enfermera de origen los marcó y aquí deben recibirse
+    cur.execute(
+        "SELECT * FROM patients WHERE active=1 AND transfer_to=%s AND floor != %s ORDER BY transfer_at",
+        (role, role)
+    )
+    incoming = cur.fetchall()
     cur.close()
     conn.close()
     # orders_map: {patient_id: {date_str: {meal_time: order_dict}}}
@@ -612,6 +622,8 @@ def dieta_nurse():
                            orders_map=orders_map,
                            date_labels=date_labels,
                            transferable=transferable,
+                           incoming=incoming,
+                           nurse_roles=NURSE_ROLES,
                            role=role,
                            role_name=ROLE_NAMES[role],
                            floor_label=FLOOR_LABEL[role],
@@ -826,7 +838,7 @@ def discharge_patient(pid):
     conn = get_db()
     cur = conn.cursor()
     nurse = session.get('nurse_name', session.get('dieta_role', ''))
-    cur.execute('UPDATE patients SET active=0, updated_at=%s, updated_by=%s WHERE id=%s',
+    cur.execute('UPDATE patients SET active=0, transfer_to=NULL, transfer_at=NULL, transfer_by=NULL, updated_at=%s, updated_by=%s WHERE id=%s',
                 (now_dr_iso('seconds'), nurse, pid))
     # Al dar de alta, se cancelan las comidas de FECHAS FUTURAS que ya estaban pedidas (por ejemplo el
     # desayuno de mañana pedido anoche). Así no se cuentan ni se facturan comidas que nunca se sirvieron.
@@ -860,6 +872,49 @@ def delete_meal_order(order_id):
     return jsonify({'ok': True})
 
 
+@app.route('/api/patient/<int:pid>/traspaso', methods=['POST'])
+def traspaso_patient(pid):
+    """Marca un traspaso a otro piso. El paciente sigue activo en su piso hasta que el destino lo reciba."""
+    if nurse_required(): return jsonify({'error': 'unauthorized'}), 403
+    role = session['dieta_role']
+    destino = ((request.json or {}).get('to') or '').strip()
+    if destino not in NURSE_ROLES or destino == role:
+        return jsonify({'error': 'Elige un piso de destino válido'}), 400
+    nurse = session.get('nurse_name', role)
+    conn = get_db()
+    cur = conn.cursor(cursor_factory=RealDictCursor)
+    cur.execute('SELECT * FROM patients WHERE id=%s', (pid,))
+    p = cur.fetchone()
+    if not p or not p['active'] or p['floor'] != role:
+        cur.close(); conn.close()
+        return jsonify({'error': 'Paciente no disponible en este piso'}), 400
+    cur.execute('UPDATE patients SET transfer_to=%s, transfer_at=%s, transfer_by=%s, updated_at=%s, updated_by=%s WHERE id=%s',
+                (destino, now_dr_iso('seconds'), nurse, now_dr_iso('seconds'), nurse, pid))
+    conn.commit()
+    cur.close(); conn.close()
+    return jsonify({'ok': True, 'to': destino, 'to_label': FLOOR_LABEL.get(destino, destino)})
+
+
+@app.route('/api/patient/<int:pid>/traspaso/cancelar', methods=['POST'])
+def traspaso_cancelar(pid):
+    """Cancela un traspaso pendiente (lo puede hacer el piso de origen o el de destino)."""
+    if nurse_required(): return jsonify({'error': 'unauthorized'}), 403
+    role = session['dieta_role']
+    nurse = session.get('nurse_name', role)
+    conn = get_db()
+    cur = conn.cursor(cursor_factory=RealDictCursor)
+    cur.execute('SELECT * FROM patients WHERE id=%s', (pid,))
+    p = cur.fetchone()
+    if not p or not p['transfer_to'] or role not in (p['floor'], p['transfer_to']):
+        cur.close(); conn.close()
+        return jsonify({'error': 'No hay un traspaso pendiente para este paciente'}), 400
+    cur.execute('UPDATE patients SET transfer_to=NULL, transfer_at=NULL, transfer_by=NULL, updated_at=%s, updated_by=%s WHERE id=%s',
+                (now_dr_iso('seconds'), nurse, pid))
+    conn.commit()
+    cur.close(); conn.close()
+    return jsonify({'ok': True})
+
+
 @app.route('/api/transferable-patients')
 def transferable_patients():
     """Pacientes en emergencia/UCI/UCIN disponibles para transferir a piso."""
@@ -873,6 +928,7 @@ def transferable_patients():
     placeholders = ','.join(['%s'] * len(TRANSFER_SOURCE_FLOORS))
     cur.execute(
         f"""SELECT * FROM patients WHERE floor IN ({placeholders}) AND floor != %s
+            AND transfer_to IS NULL
             AND (active=1 OR (active=0 AND updated_at >= %s))
             ORDER BY active DESC, floor, created_at DESC""",
         (*TRANSFER_SOURCE_FLOORS, role, _corte_alta_reciente())
@@ -889,8 +945,6 @@ def transfer_patient(pid):
     redir = nurse_required()
     if redir: return jsonify({'error': 'unauthorized'}), 403
     role = session['dieta_role']
-    if role not in TRANSFER_DEST_FLOORS:
-        return jsonify({'error': 'Solo enfermeras de piso pueden recibir transferencias'}), 403
     d = request.json
     new_room = d.get('room', '').strip()
     if not new_room:
@@ -900,16 +954,21 @@ def transfer_patient(pid):
     # Verificar que el paciente está en una unidad transferible
     cur.execute('SELECT * FROM patients WHERE id=%s', (pid,))
     patient = cur.fetchone()
+    # Traspaso dirigido a este piso: lo marcó la enfermera de origen y aquí se recibe
+    dirigido = bool(patient) and patient['active'] and patient.get('transfer_to') == role and patient['floor'] != role
+    if not dirigido and role not in TRANSFER_DEST_FLOORS:
+        cur.close(); conn.close()
+        return jsonify({'error': 'Solo enfermeras de piso pueden recibir transferencias'}), 403
     # Se acepta un paciente activo, o uno dado de alta hace poco (alguien pudo marcar «Alta» cuando en
     # realidad pasó a otro piso). En ese caso se reactiva al recibirlo.
     recien_alta = bool(patient) and not patient['active'] and (patient['updated_at'] or '') >= _corte_alta_reciente()
-    if (not patient or patient['floor'] not in TRANSFER_SOURCE_FLOORS or patient['floor'] == role
+    if not dirigido and (not patient or patient['floor'] not in TRANSFER_SOURCE_FLOORS or patient['floor'] == role
             or not (patient['active'] or recien_alta)):
         cur.close(); conn.close()
         return jsonify({'error': 'Paciente no transferible'}), 400
     origin_floor = patient['floor']
     cur.execute(
-        'UPDATE patients SET floor=%s, room=%s, active=1, updated_at=%s, updated_by=%s WHERE id=%s',
+        'UPDATE patients SET floor=%s, room=%s, active=1, transfer_to=NULL, transfer_at=NULL, transfer_by=NULL, updated_at=%s, updated_by=%s WHERE id=%s',
         (role, new_room, now_dr_iso(), session.get('nurse_name', role), pid)
     )
     # Si el "Alta" fue en realidad un traslado, se restauran las comidas futuras que el alta canceló sola.

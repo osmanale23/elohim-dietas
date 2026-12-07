@@ -203,6 +203,15 @@ body { background:var(--bone); font-family:sans-serif; min-height:100vh; }
   cursor:pointer; width:100%; transition:background 0.2s;
 }
 .transfer-btn:hover { background:#D35400; }
+/* TRASPASOS */
+.incoming-section { background:rgba(47,158,106,.08); border:1.5px solid var(--green-l,#2f9e6a); border-radius:18px; padding:18px; margin-bottom:16px; }
+.pending-chip { display:inline-block; padding:5px 10px; border-radius:999px; background:#FEF3C7; color:#92400E; font-weight:700; font-size:12px; }
+.alta-choice { display:flex; flex-direction:column; gap:12px; margin-top:6px; }
+.alta-opt { text-align:left; padding:16px 18px; border-radius:14px; border:2px solid var(--border); background:white; cursor:pointer; font-family:inherit; }
+.alta-opt b { display:block; font-size:16px; color:var(--dark); margin-bottom:4px; }
+.alta-opt span { font-size:13px; color:var(--mid); }
+.alta-opt.def:hover { border-color:#C0392B; background:#FDEDEC; }
+.alta-opt.tras:hover { border-color:var(--green-l,#2f9e6a); background:#EAF6EF; }
 /* MODAL */
 .modal-overlay {
   display:none; position:fixed; inset:0;
@@ -308,6 +317,28 @@ body { background:var(--bone); font-family:sans-serif; min-height:100vh; }
   {% if not active_nurse %}
   <div class="nurse-required-msg">
     ⚠️ <strong>Selecciona tu nombre</strong> en la barra superior antes de registrar pacientes.
+  </div>
+  {% endif %}
+
+  <!-- TRASPASOS DIRIGIDOS A ESTE PISO (hay que recibirlos) -->
+  {% if incoming %}
+  <div class="incoming-section">
+    <div class="transfer-title">📥 Traspasos por recibir en {{ floor_label }}</div>
+    <div class="transfer-grid">
+      {% for ip in incoming %}
+      <div class="transfer-card">
+        <div class="transfer-card-name">{{ ip.name }}</div>
+        <div class="transfer-card-info">
+          Viene de: <strong>{{ floor_label_map.get(ip.floor, ip.floor) }}</strong> · Dieta: {{ ip.diet_type }}
+          {% if ip.condition != 'normal' %} · {{ condition_label_full[ip.condition] }}{% endif %}
+          {% if ip.notes %}<br>📝 {{ ip.notes }}{% endif %}
+          <br>Enviado por {{ ip.transfer_by or '—' }} · {{ ip.transfer_at|fmt_datetime }}
+        </div>
+        <button class="transfer-btn" onclick="openTransfer({{ ip.id }}, '{{ ip.name }}')">➡️ Recibir en {{ floor_label }}</button>
+        <button class="cancel-btn" style="margin-top:8px;width:100%" onclick="cancelTraspaso({{ ip.id }}, '{{ ip.name }}')">Rechazar traspaso</button>
+      </div>
+      {% endfor %}
+    </div>
   </div>
   {% endif %}
 
@@ -540,10 +571,16 @@ body { background:var(--bone); font-family:sans-serif; min-height:100vh; }
         {% endif %}
       </div>
 
+      {% if p.transfer_to %}
+      <div style="margin:10px 0 0;">
+        <span class="pending-chip">⏳ Traspaso a {{ floor_label_map.get(p.transfer_to, p.transfer_to) }} — pendiente de que lo reciban</span>
+        <button class="cancel-btn" style="margin-left:8px;padding:5px 12px" onclick="cancelTraspaso({{ p.id }}, '{{ p.name }}')">Cancelar traspaso</button>
+      </div>
+      {% endif %}
       <div class="card-actions">
         <button class="edit-btn" onclick="openAddMeal({{ p.id }}, '{{ p.name }}', '{{ p.diet_type }}', '{{ p.condition }}')">📋 Agregar Comida</button>
         <button class="move-btn" onclick="openMove({{ p.id }}, '{{ p.name }}')">🔀 Cambiar Habitación</button>
-        <button class="discharge-btn" onclick="discharge({{ p.id }}, '{{ p.name }}')">🏥 Alta</button>
+        <button class="discharge-btn" onclick="openAlta({{ p.id }}, '{{ p.name }}')">🏥 Alta</button>
       </div>
     </div>
     {% endfor %}
@@ -555,6 +592,32 @@ body { background:var(--bone); font-family:sans-serif; min-height:100vh; }
     <div style="font-size:13px;">Usa el botón "+ Registrar Paciente" para agregar el primero.</div>
   </div>
   {% endif %}
+</div>
+
+<!-- MODAL ALTA / TRASPASO -->
+<div class="modal-overlay" id="altaModal">
+  <div class="modal">
+    <div class="modal-title">🏥 ¿Qué pasó con el paciente?</div>
+    <p id="altaPatientName" style="font-size:14px;font-weight:600;color:var(--mid);margin-bottom:14px;"></p>
+    <div id="altaStep1" class="alta-choice">
+      <button class="alta-opt def" onclick="altaDefinitiva()"><b>🏠 Alta definitiva</b><span>Se va del hospital. Sale de la lista y se cancelan sus comidas futuras.</span></button>
+      <button class="alta-opt tras" onclick="altaPasoTraspaso()"><b>🔄 Traspaso a otro piso</b><span>Sigue hospitalizado. El otro piso tiene que recibirlo en el sistema.</span></button>
+    </div>
+    <div id="altaStep2" style="display:none">
+      <div class="form-group">
+        <label>Piso o unidad de destino</label>
+        <select id="altaDestino">
+          {% for r in nurse_roles %}{% if r != role %}<option value="{{ r }}">{{ floor_label_map.get(r, r) }}</option>{% endif %}{% endfor %}
+        </select>
+      </div>
+      <p style="font-size:12.5px;color:var(--mid)">El paciente se queda en tu lista, marcado como «traspaso pendiente», hasta que el otro piso lo reciba.</p>
+      <div class="modal-actions">
+        <button class="cancel-btn" onclick="altaVolver()">Atrás</button>
+        <button class="save-btn" onclick="altaConfirmarTraspaso()">Enviar traspaso</button>
+      </div>
+    </div>
+    <div class="modal-actions" id="altaCerrar"><button class="cancel-btn" onclick="closeAlta()">Cancelar</button></div>
+  </div>
 </div>
 
 <!-- MODAL TRANSFERENCIA -->
@@ -1163,15 +1226,57 @@ async function refreshStatus() {
 }
 setInterval(refreshStatus, 30000);
 
-// ── DISCHARGE ─────────────────────────────────────────────────
-async function discharge(id, name) {
-  if (!confirm(`¿Dar de ALTA DEL HOSPITAL a ${name}? Se retirará de la lista activa.\n\nSi solo pasa a OTRO PISO, NO uses Alta: cancela y deja que el piso que la recibe la tome desde «Pacientes disponibles».`)) return;
+// ── ALTA / TRASPASO ───────────────────────────────────────────
+let _altaPid = null, _altaName = '';
+function openAlta(id, name) {
+  _altaPid = id; _altaName = name;
+  document.getElementById('altaPatientName').textContent = '👤 ' + name;
+  altaVolver();
+  document.getElementById('altaModal').classList.add('active');
+}
+function closeAlta() { document.getElementById('altaModal').classList.remove('active'); _altaPid = null; }
+function altaVolver() {
+  document.getElementById('altaStep1').style.display = 'flex';
+  document.getElementById('altaStep2').style.display = 'none';
+  document.getElementById('altaCerrar').style.display = 'flex';
+}
+function altaPasoTraspaso() {
+  document.getElementById('altaStep1').style.display = 'none';
+  document.getElementById('altaStep2').style.display = 'block';
+  document.getElementById('altaCerrar').style.display = 'none';
+}
+async function altaDefinitiva() {
+  if (!confirm(`¿Confirmas ALTA DEFINITIVA de ${_altaName}? Sale del hospital y se retira de la lista activa.`)) return;
+  const id = _altaPid, name = _altaName;
   const r = await fetch(`/api/patient/${id}/discharge`, {method:'POST'});
   if ((await r.json()).ok) {
+    closeAlta();
     showToast(`${name} dado de alta`);
-    document.getElementById(`card-${id}`).style.opacity = '0.3';
+    const c = document.getElementById(`card-${id}`); if (c) c.style.opacity = '0.3';
     setTimeout(()=>location.reload(), 1200);
   }
+}
+async function altaConfirmarTraspaso() {
+  const to = document.getElementById('altaDestino').value;
+  const lbl = document.getElementById('altaDestino').selectedOptions[0].textContent;
+  if (!confirm(`¿Enviar a ${_altaName} en traspaso a ${lbl}? Ese piso tiene que recibirlo en el sistema.`)) return;
+  const id = _altaPid;
+  const r = await fetch(`/api/patient/${id}/traspaso`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({to})});
+  const res = await r.json();
+  if (res.ok) {
+    closeAlta();
+    showToast(`🔄 Traspaso a ${res.to_label} enviado. Esperando que lo reciban`);
+    setTimeout(()=>location.reload(), 1300);
+  } else {
+    showToast('⚠️ ' + (res.error || 'No se pudo enviar el traspaso'));
+  }
+}
+async function cancelTraspaso(id, name) {
+  if (!confirm(`¿Cancelar el traspaso de ${name}? Se queda en su piso actual.`)) return;
+  const r = await fetch(`/api/patient/${id}/traspaso/cancelar`, {method:'POST'});
+  const res = await r.json();
+  if (res.ok) { showToast('Traspaso cancelado'); setTimeout(()=>location.reload(), 900); }
+  else showToast('⚠️ ' + (res.error || 'Error'));
 }
 
 // ── ELIMINAR PEDIDO DE COMIDA ─────────────────────────────────
